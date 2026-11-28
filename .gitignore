@@ -1,0 +1,27 @@
+# Données sous licence CC BY-NC-ND : jamais sur GitHub
+data/
+donnees/
+masques/
+images/
+predictions*/
+*.zip
+*.jpg
+*.jpeg
+*.png
+Annotation.json
+*_Data.csv
+index_masques.csv
+decoupage_patients.csv
+prompts_*.csv
+
+# Poids des modèles
+*.pth
+*.pt
+*.bin
+*.safetensors
+
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
+.venv*/
+.DS_Store
