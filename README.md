@@ -13,8 +13,8 @@ The report and the slides were submitted on Blackboard.
 | Member | Main contributions |
 |---|---|
 | Marie Ediawo | Data preparation, class mapping, polygon → mask conversion, patient-level split, evaluation (Dice, IoU, baseline, bootstrap, Wilcoxon), final tables, lesion-size analysis, SAM uncertainty |
-| Ashton Meuret | Box and click prompt simulation, zero-shot SAM, clicks-to-acceptable-mask curve, fine-tuning notebook and script (decoder-only run) |
-| Ali Sidibé | Zero-shot MedSAM, MedSAM uncertainty score, uncertainty analysis, failure analysis, SAM fine-tuning (prompt encoder + decoder run), Gradio demo |
+| Ashton Meuret | Box and click prompt simulation, zero-shot SAM, clicks-to-acceptable-mask curve, SAM fine-tuning code (notebook `04_sam_finetune_decodeur.ipynb` and `scripts/run_finetune.py`) and fine-tuning run 2 |
+| Ali Sidibé | Zero-shot MedSAM, MedSAM uncertainty score, uncertainty analysis, failure analysis, SAM fine-tuning run 1 (prompt encoder + decoder; notebook not yet in this repository), Gradio demo |
 
 ---
 
@@ -58,11 +58,10 @@ scripts/          run_finetune.py (local version of the fine-tuning notebook)
 | `notebooks/03_incertitude_correlation.ipynb` | Ali | Does uncertainty flag failed masks? (Spearman, AUROC, vs lesion size, expert-review scenario) | `resultats/incertitude_*.csv`, `resultats/figures/incertitude_medsam.*` |
 | `notebooks/00_preparation_donnees_et_evaluation.ipynb` – evaluation | Marie | Dice/IoU of every prediction vs ground truth, per class, filled-box baseline, bootstrap CIs, Wilcoxon, final table; lesion-size analysis; SAM uncertainty (perturbation and predicted IoU) | `resultats/evaluation_*.csv/json`, `tableau_final*.csv/md`, `dice_selon_taille.csv`, `sam_incertitude_*.csv`, `figures/` |
 | `notebooks/04_analyse_echecs.ipynb` | Ali | Failure analysis from the result files (no GPU): failure rates, shape/size/class factors, MedSAM failure modes, effect of clicks | `resultats/echecs/` (tables, figures, `resume_echecs.md`) |
-| `notebooks/04_sam_finetune_decodeur.ipynb` | Ashton | Stretch goal: fine-tunes SAM's mask decoder (image encoder frozen) on train, picks the epoch on val, evaluates once on test, compares with SAM/MedSAM, exports the model | `resultats/sam_ft_*`, `predictions_sam_ft/`, `modeles/sam_finetune/` |
+| `notebooks/04_sam_finetune_decodeur.ipynb` | Ashton | Stretch goal, fine-tuning code (run 2): fine-tunes SAM's mask decoder (image encoder frozen) on train, picks the epoch on val, evaluates once on test, compares with SAM/MedSAM, exports the model | `resultats/sam_ft_*`, `predictions_sam_ft/`, `modeles/sam_finetune/` |
 | `scripts/run_finetune.py` | Ashton | Same code as notebook 04 fine-tuning, without Colab (Apple MPS, CUDA or CPU) | same as above, in the folder given as argument |
 | `notebooks/demo_sam_medsam.py` | Ali | Gradio demo: SAM and MedSAM side by side from a box or positive/negative clicks, uncertainty warning, live Dice if the expert mask is loaded; `--sam <folder>` loads a fine-tuned SAM | nothing |
 
-`notebooks/README.md` is an older French copy of this README.
 
 ---
 
@@ -103,15 +102,18 @@ Gradio demo: `pip install gradio torch transformers pillow`, then `python notebo
 | MedSAM · box | 0.542 [0.512 – 0.570] | 16 % |
 | SAM · 10 interactive clicks | 0.892 [0.884 – 0.900] | 92 % |
 | MedSAM · 10 interactive clicks | 0.694 [0.672 – 0.715] | 31 % |
-| **SAM fine-tuned (prompt encoder + decoder) · box** | **0.843** | **76 %** |
-| **SAM fine-tuned (prompt encoder + decoder) · 10 interactive clicks** | **0.922** | **99 %** |
-| SAM fine-tuned, second run (decoder only) · box | 0.834 [0.820 – 0.847] | 72 % |
+| **SAM fine-tuned, run 1 (Ali, prompt encoder + decoder) · box** | **0.843** | **76 %** |
+| **SAM fine-tuned, run 1 (Ali, prompt encoder + decoder) · 10 interactive clicks** | **0.922** | **99 %** |
+| SAM fine-tuned, run 2 (Ashton, decoder only) · box | 0.834 [0.820 – 0.847] | 72 % |
+| SAM fine-tuned, run 2 (Ashton, decoder only) · 10 interactive clicks | 0.893 [0.885 – 0.901] | 90 % |
 
 - Zero-shot **SAM beats MedSAM** with a box and with interactive clicks, in every class (Wilcoxon p < 0.001). With fixed clicks they are equivalent.
 - With a box, MedSAM is worse than the filled box: it under-segments these phone photos, which are far from the radiology images it was adapted on.
 - SAM needs a median of **4 interactive clicks** for an acceptable mask.
 - **Uncertainty:** the prompt-perturbation score works but is weak (AUROC 0.67 for both models, close to lesion size alone). SAM's own **predicted IoU** is much better (AUROC 0.83) and free.
-- **Fine-tuning** SAM (image encoder frozen) improves every prompt. Two runs: prompt encoder + decoder (batch 16, epoch 8) and decoder only (batch 8, 800 training photos); both give a box Dice ≈ 0.84.
+- **Fine-tuning** SAM (image encoder frozen) improves every prompt. It was run twice, with two configurations; both give a box Dice ≈ 0.84:
+  - **Run 1** (Ali): prompt encoder + decoder, batch 16, best epoch 8. These are the numbers quoted in the report. Its notebook is not in this repository yet (Ali will add it).
+  - **Run 2** (Ashton): decoder only, batch 8, 800 training photos, best epoch 1 (chosen on val), run locally on Apple MPS with `scripts/run_finetune.py`, same code as notebook `04_sam_finetune_decodeur.ipynb`.
 
 Full tables: `resultats/tableau_final.md`, `resultats/sam_ft_tableau_final.md` and `resultats/sam_finetune_*` on the Drive. Fine-tuned weights are in the Drive (`projet_A/modeles/`), not in this repository.
 
