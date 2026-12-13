@@ -25,3 +25,6 @@ __pycache__/
 .ipynb_checkpoints/
 .venv*/
 .DS_Store
+
+# Copie locale pour lancer le fine-tuning sur le Mac (données + résultats)
+projet_A_local/
