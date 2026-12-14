@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Projet A · fine-tuning du décodeur de SAM, version LOCALE (Mac Apple Silicon / CPU / CUDA).
-# Même code que le notebook 07_sam_finetune_decodeur.ipynb, sans Colab.
+# Project A · fine-tuning SAM's mask decoder, LOCAL version (Apple Silicon Mac / CPU / CUDA).
+# Same code as notebook 07_sam_finetune_decodeur.ipynb, without Colab.
 #
-# Usage :  python3 run_finetune.py /chemin/vers/projet_A
-# Le dossier doit contenir :
+# Usage:  python3 run_finetune.py /path/to/projet_A
+# The folder must contain:
 #   donnees/index_masques.csv, donnees/prompts_rectangles.csv, donnees/masques.zip, donnees/Images.zip
 #   resultats/evaluation_par_lesion.csv
-# Les résultats sont écrits dans ce même dossier (resultats/sam_ft_*, predictions_sam_ft/, modeles/sam_finetune/).
+# Results are written to that same folder (resultats/sam_ft_*, predictions_sam_ft/, modeles/sam_finetune/).
 import sys, os
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 import matplotlib; matplotlib.use("Agg")
@@ -15,48 +15,47 @@ def display(x): print(x.to_string() if hasattr(x, "to_string") else x)
 from pathlib import Path
 
 # ╔══════════════════════════════════════════════════════════════════════════╗
-# ║  À FAIRE UNE FOIS AVANT DE LANCER : le raccourci vers projet_A           ║
+# ║  DO THIS ONCE BEFORE RUNNING: the shortcut to projet_A                   ║
 # ║                                                                          ║
-# ║  projet_A est un dossier PARTAGÉ (il appartient à Marie). Colab ne voit  ║
-# ║  un dossier partagé QUE si tu as un raccourci vers lui dans ton Drive.   ║
+# ║  projet_A is a SHARED folder (it belongs to Marie). Colab only sees a    ║
+# ║  shared folder if you have a shortcut to it in your own Drive.           ║
 # ║                                                                          ║
-# ║  1. drive.google.com → « Partagés avec moi »                             ║
-# ║  2. clic droit sur projet_A → Organiser → Ajouter un raccourci           ║
-# ║     → Mon Drive                                                          ║
-# ║  3. Dans Colab : connecte-toi avec CE MÊME compte Google, puis           ║
-# ║     Exécution → Modifier le type d'exécution → GPU T4 → Tout exécuter.   ║
+# ║  1. drive.google.com → "Shared with me"                                  ║
+# ║  2. right-click projet_A → Organize → Add shortcut → My Drive            ║
+# ║  3. In Colab, sign in with THAT SAME Google account, then                ║
+# ║     Runtime → Change runtime type → T4 GPU → Run all.                    ║
 # ║                                                                          ║
-# ║  Le notebook trouve ensuite projet_A tout seul (Mon Drive, sous-dossier, ║
-# ║  etc.). S'il ne le trouve pas, il s'arrête et réaffiche ces étapes.      ║
-# ║  Si ton raccourci est ailleurs, tu peux aussi écrire le chemin ci-       ║
-# ║  dessous, ex. Path("/content/drive/MyDrive/Cours/projet_A").             ║
+# ║  The notebook then finds projet_A by itself (My Drive, a subfolder,      ║
+# ║  etc.). If it can't, it stops and shows these steps again.               ║
+# ║  If your shortcut is somewhere else, you can also put the path below,    ║
+# ║  e.g. Path("/content/drive/MyDrive/Cours/projet_A").                     ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
-DRIVE_PROJET = Path(sys.argv[1]).expanduser() if len(sys.argv) > 1 else None   # None = trouvé automatiquement (cellule 1). Sinon, mettre le chemin exact, ex. Path("/content/drive/MyDrive/projet_A")
+DRIVE_PROJET = Path(sys.argv[1]).expanduser() if len(sys.argv) > 1 else None   # None = found automatically (cell 1). Otherwise put the exact path, e.g. Path("/content/drive/MyDrive/projet_A")
 LOCAL = Path(os.environ.get("PROJET_A_CACHE", "~/projet_A_cache")).expanduser()
 SAM_ID = "facebook/sam-vit-base"
 
-# Données d'entraînement (photos tirées au hasard, découpage par patient déjà fait dans l'index)
-N_PHOTOS_TRAIN = 800        # None = toutes les photos du train (plus long à préparer, plus de RAM)
-N_PHOTOS_VAL = 150          # sert à choisir la meilleure époque
+# Training data (randomly sampled photos; the patient-level split is already in the index)
+N_PHOTOS_TRAIN = 800        # None = all train photos (slower to prepare, more RAM)
+N_PHOTOS_VAL = 150          # used to pick the best epoch
 
-# Entraînement
+# Training
 EPOQUES = 12
 BATCH = 8
-LR = 5e-5                   # prudent : le décodeur part déjà d'un bon point (SAM pré-entraîné)
+LR = 5e-5                   # conservative: the decoder already starts from a good point (pretrained SAM)
 WEIGHT_DECAY = 0.01
-PATIENCE = 3                # arrêt si le Dice val ne progresse plus pendant 3 époques
-BRUIT_RECTANGLE = 0.10      # chaque bord du rectangle bouge de ±10 % de sa taille (évite d'apprendre par cœur)
-PART_POINTS = 0.5           # moitié des batchs avec des clics, pour ne pas perdre le mode « clics »
+PATIENCE = 3                # stop if the val Dice does not improve for 3 epochs
+BRUIT_RECTANGLE = 0.10      # each box edge moves by up to ±10% of the box size (avoids memorising)
+PART_POINTS = 0.5           # half of the batches use clicks, so the model keeps its "click" mode
 MAX_POINTS = 5
 
-# Évaluation (même protocole que le notebook 02)
+# Evaluation (same protocol as notebook 02)
 N_CLICS_MAX = 10
 K_FIXES = [1, 3, 5]
 SEUIL = 0.8
 SEED = 42
 
-NOM_MODELE = "SAM_FT"                       # nom dans les tableaux
-DOSSIER_PRED = "predictions_sam_ft"         # à côté de predictions_sam et predictions_medsam
+NOM_MODELE = "SAM_FT"                       # name used in the tables
+DOSSIER_PRED = "predictions_sam_ft"         # next to predictions_sam and predictions_medsam
 DOSSIER_EXPORT = "modeles/sam_finetune"
 
 import time, zipfile, shutil, json, copy, random
@@ -65,26 +64,26 @@ import torch.nn.functional as F
 import matplotlib.pyplot as plt
 from PIL import Image, ImageOps, ImageFile
 from tqdm import tqdm
-# N-260-01.jpg (val) est tronquée dans le dataset d'origine (les ~220 dernières lignes, sous la lésion) :
-# sans ceci, PIL refuse de la lire et le script s'arrête.
+# N-260-01.jpg (val) is truncated in the original dataset (the last ~220 rows, below the lesion):
+# without this, PIL refuses to read it and the script stops.
 ImageFile.LOAD_TRUNCATED_IMAGES = True
 
 DEVICE = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
 print("torch", torch.__version__, "| transformers", transformers.__version__, "| device", DEVICE)
 if DEVICE == "cpu":
-    print("⚠️ Pas de GPU : ça va marcher, mais lentement.")
+    print("⚠️ No GPU: it will work, but slowly.")
 
 random.seed(SEED); np.random.seed(SEED); torch.manual_seed(SEED)
 
 
 assert DRIVE_PROJET is not None and (DRIVE_PROJET / "donnees" / "index_masques.csv").exists(), \
-    "Usage : python3 run_finetune.py /chemin/vers/projet_A (dossier contenant donnees/ et resultats/)"
+    "Usage: python3 run_finetune.py /path/to/projet_A (folder containing donnees/ and resultats/)"
 DONNEES, RESULTATS = DRIVE_PROJET / "donnees", DRIVE_PROJET / "resultats"
 manquants = [f for f in ["prompts_rectangles.csv", "masques.zip", "Images.zip", "index_masques.csv"] if not (DONNEES / f).exists()]
 if not (RESULTATS / "evaluation_par_lesion.csv").exists():
     manquants.append("resultats/evaluation_par_lesion.csv")
-assert not manquants, f"Fichiers manquants : {manquants}"
-print("✓ données OK :", DRIVE_PROJET)
+assert not manquants, f"Missing files: {manquants}"
+print("✓ data OK:", DRIVE_PROJET)
 
 
 rect = pd.read_csv(DONNEES / "prompts_rectangles.csv")
@@ -98,10 +97,10 @@ def tirer(ens, n):
 
 train, val = tirer("train", N_PHOTOS_TRAIN), tirer("val", N_PHOTOS_VAL)
 test = rect[rect.ensemble == "test"].copy()
-assert not set(train.patient) & set(test.patient), "fuite : un patient du test est dans le train"
-assert not set(val.patient) & set(test.patient), "fuite : un patient du test est dans le val"
+assert not set(train.patient) & set(test.patient), "leak: a test patient is in the train set"
+assert not set(val.patient) & set(test.patient), "leak: a test patient is in the val set"
 for nom, d in [("train", train), ("val", val), ("test", test)]:
-    print(f"{nom:5s} {d.photo.nunique():4d} photos, {len(d):4d} lésions", d.classe.value_counts().to_dict())
+    print(f"{nom:5s} {d.photo.nunique():4d} photos, {len(d):4d} lesions", d.classe.value_counts().to_dict())
 
 def extraire(zip_path, dest, garder):
     dest.mkdir(parents=True, exist_ok=True)
@@ -122,8 +121,8 @@ tout = pd.concat([train, val, test])
 chemins_masques = extraire(DONNEES / "masques.zip", LOCAL / "masques", set(tout.masque))
 chemins_photos = extraire(DONNEES / "Images.zip", LOCAL / "images", set(tout.photo))
 manque = (set(tout.masque) - set(chemins_masques)) | (set(tout.photo) - set(chemins_photos))
-assert not manque, f"{len(manque)} fichiers manquants, ex. {list(manque)[:3]}"
-print("✓", len(chemins_masques), "masques,", len(chemins_photos), "photos")
+assert not manque, f"{len(manque)} missing files, e.g. {list(manque)[:3]}"
+print("✓", len(chemins_masques), "masks,", len(chemins_photos), "photos")
 
 MOY = np.array([123.675, 116.28, 103.53], np.float32); STD = np.array([58.395, 57.12, 57.375], np.float32)
 
@@ -138,10 +137,10 @@ def lire_photo(nom, taille):
         tourne = ImageOps.exif_transpose(im).convert("RGB")
         if tourne.size[::-1] == tuple(taille):
             return np.asarray(tourne)
-    raise ValueError(f"{nom}: photo {brut.size[::-1]} ≠ masque {taille}")
+    raise ValueError(f"{nom}: photo {brut.size[::-1]} ≠ mask {taille}")
 
 def preparer_sam(img):
-    # Recette SAM officielle : plus grand côté -> 1024, normalisation ImageNet, bord noir.
+    # Official SAM recipe: longest side -> 1024, ImageNet normalisation, black padding.
     H, W = img.shape[:2]
     s = 1024 / max(H, W); h, w = int(H * s + 0.5), int(W * s + 0.5)
     x = (np.asarray(Image.fromarray(img).resize((w, h), Image.BILINEAR), np.float32) - MOY) / STD
@@ -152,7 +151,7 @@ def distance_bord(m):
     return cv2.distanceTransform(np.pad(m, 1).astype(np.uint8), cv2.DIST_L2, 5)[1:-1, 1:-1]
 
 def cible_256(m, info):
-    # Vrai masque (H, W) -> masque 256x256 dans le repère de SAM (redimensionné, bord noir, /4).
+    # True mask (H, W) -> 256x256 mask in SAM's frame (resized, black padding, /4).
     mw = cv2.resize(m.astype(np.float32), (info["w"], info["h"]), interpolation=cv2.INTER_AREA)
     mw = np.pad(mw, ((0, 1024 - info["h"]), (0, 1024 - info["w"])))
     return cv2.resize(mw, (256, 256), interpolation=cv2.INTER_AREA) >= 0.5
@@ -170,7 +169,7 @@ def preparer_ensemble(df, desc):
         emb[photo] = model.get_image_embeddings(px.to(DEVICE))[0].half().cpu()
         for gt, r in zip(gts, g.itertuples(index=False)):
             c256 = cible_256(gt, info)
-            if not c256.any():          # lésion trop petite pour exister à 256 px : on la saute
+            if not c256.any():          # lesion too small to survive at 256 px: skip it
                 continue
             s = info["sx"]
             boite = np.array([r.x_min, r.y_min, r.x_max, r.y_max], np.float32) * s
@@ -183,14 +182,14 @@ t0 = time.time()
 EMB_TRAIN, EX_TRAIN = preparer_ensemble(train, "train")
 EMB_VAL, EX_VAL = preparer_ensemble(val, "val")
 EMB = {**EMB_TRAIN, **EMB_VAL}
-print(f"✓ {len(EX_TRAIN)} lésions train, {len(EX_VAL)} lésions val en {(time.time() - t0) / 60:.1f} min")
+print(f"✓ {len(EX_TRAIN)} train lesions, {len(EX_VAL)} val lesions in {(time.time() - t0) / 60:.1f} min")
 
 for p in model.parameters():
     p.requires_grad = False
 for p in model.mask_decoder.parameters():
     p.requires_grad = True
 opt = torch.optim.AdamW(model.mask_decoder.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
-print("paramètres entraînés :", sum(p.numel() for p in model.mask_decoder.parameters() if p.requires_grad))
+print("trained parameters:", sum(p.numel() for p in model.mask_decoder.parameters() if p.requires_grad))
 
 def batch_prompts(exs, mode, n_pts, bruit):
     if mode == "rectangle":
@@ -220,7 +219,7 @@ def pertes(exs, mode="rectangle", n_pts=1, bruit=True):
     p = torch.sigmoid(lg)
     dice_l = 1 - (2 * (p * cible_k).sum((2, 3)) + 1) / (p.sum((2, 3)) + cible_k.sum((2, 3)) + 1)
     perte_k = bce + dice_l                                                           # (B, k)
-    best = perte_k.argmin(1)                                                         # SAM : on n'entraîne que le meilleur masque
+    best = perte_k.argmin(1)                                                         # as in SAM: only the best mask is trained
     idx = torch.arange(len(exs), device=DEVICE)
     pred = lg[idx, best] > 0
     inter = (pred & (cible[:, 0] > 0)).sum((1, 2)).float()
@@ -238,7 +237,7 @@ def dice_val():
     return sum(d) / len(EX_VAL)
 
 historique = [{"epoque": 0, "perte_train": np.nan, "dice_val": dice_val()}]
-print(f"époque 0 (SAM d'origine) : Dice val {historique[0]['dice_val']:.3f}")
+print(f"epoch 0 (original SAM): val Dice {historique[0]['dice_val']:.3f}")
 meilleur, meilleur_etat, sans_progres = historique[0]["dice_val"], copy.deepcopy(model.mask_decoder.state_dict()), 0
 
 for ep in range(1, EPOQUES + 1):
@@ -254,31 +253,31 @@ for ep in range(1, EPOQUES + 1):
         somme += perte.item()
     dv = dice_val()
     historique.append({"epoque": ep, "perte_train": somme / (len(ordre) // BATCH), "dice_val": dv})
-    print(f"époque {ep:2d} : perte train {historique[-1]['perte_train']:.4f} | Dice val {dv:.3f} | {time.time() - t0:.0f} s")
+    print(f"epoch {ep:2d}: train loss {historique[-1]['perte_train']:.4f} | val Dice {dv:.3f} | {time.time() - t0:.0f} s")
     if dv > meilleur + 1e-4:
         meilleur, meilleur_etat, sans_progres = dv, copy.deepcopy(model.mask_decoder.state_dict()), 0
     else:
         sans_progres += 1
         if sans_progres >= PATIENCE:
-            print("arrêt : plus de progrès sur le val"); break
+            print("stopping: no more progress on val"); break
 
 model.mask_decoder.load_state_dict(meilleur_etat); model.eval()
 historique = pd.DataFrame(historique)
 meilleure_epoque = int(historique.loc[historique.dice_val.idxmax(), "epoque"])
-print(f"✓ meilleure époque : {meilleure_epoque} (Dice val {meilleur:.3f}, contre {historique.dice_val[0]:.3f} pour SAM d'origine)")
+print(f"✓ best epoch: {meilleure_epoque} (val Dice {meilleur:.3f}, vs {historique.dice_val[0]:.3f} for the original SAM)")
 if meilleure_epoque == 0:
-    print("⚠️ Le fine-tuning n'a pas amélioré le val : le modèle exporté est SAM d'origine. C'est un résultat à écrire dans le rapport.")
+    print("⚠️ Fine-tuning did not improve val: the exported model is the original SAM. That is a result to write in the report.")
 
 fig, ax = plt.subplots(figsize=(6, 3.5))
-ax.plot(historique.epoque, historique.dice_val, marker="o"); ax.axhline(historique.dice_val[0], ls="--", color="grey", label="SAM d'origine")
-ax.set(xlabel="époque", ylabel="Dice val (rectangle, 256 px)", title="Fine-tuning du décodeur"); ax.grid(alpha=.3); ax.legend()
+ax.plot(historique.epoque, historique.dice_val, marker="o"); ax.axhline(historique.dice_val[0], ls="--", color="grey", label="original SAM")
+ax.set(xlabel="epoch", ylabel="val Dice (box, 256 px)", title="Decoder fine-tuning"); ax.grid(alpha=.3); ax.legend()
 plt.tight_layout(); plt.savefig(RESULTATS / "sam_ft_apprentissage.png", dpi=150); plt.close()
 historique.to_csv(RESULTATS / "sam_ft_apprentissage.csv", index=False)
 
 EXPORT = DRIVE_PROJET / DOSSIER_EXPORT
 EXPORT.mkdir(parents=True, exist_ok=True)
 model.save_pretrained(EXPORT)
-torch.save(model.mask_decoder.state_dict(), EXPORT / "decodeur_seul.pt")   # 16 Mo, si on veut juste le décodeur
+torch.save(model.mask_decoder.state_dict(), EXPORT / "decodeur_seul.pt")   # 16 MB, if you only want the decoder
 
 infos = {"base": SAM_ID, "date": time.strftime("%Y-%m-%d %H:%M"), "partie_entrainee": "mask_decoder",
          "photos_train": int(train.photo.nunique()), "lesions_train": len(EX_TRAIN),
@@ -291,30 +290,30 @@ infos = {"base": SAM_ID, "date": time.strftime("%Y-%m-%d %H:%M"), "partie_entrai
          "versions": {"torch": torch.__version__, "transformers": transformers.__version__}}
 (EXPORT / "infos_entrainement.json").write_text(json.dumps(infos, indent=2, ensure_ascii=False))
 
-(EXPORT / "LISEZMOI.md").write_text(f'''# SAM fine-tuné (décodeur) · Projet A
+(EXPORT / "LISEZMOI.md").write_text(f'''# Fine-tuned SAM (decoder) · Project A
 
-Base : `{SAM_ID}`. Seul le décodeur de masques a été réentraîné, sur {len(EX_TRAIN)} lésions du **train**
-({int(train.photo.nunique())} photos). Meilleure époque : {meilleure_epoque}. Dice val (rectangle) : {historique.dice_val[0]:.3f} → {meilleur:.3f}.
+Base: `{SAM_ID}`. Only the mask decoder was retrained, on {len(EX_TRAIN)} lesions from the **train** set
+({int(train.photo.nunique())} photos). Best epoch: {meilleure_epoque}. Val Dice (box): {historique.dice_val[0]:.3f} → {meilleur:.3f}.
 
-## Charger le modèle (Colab, Drive monté)
+## Loading the model (Colab, Drive mounted)
 
 ```python
 from transformers import SamModel
 model = SamModel.from_pretrained("{DRIVE_PROJET / DOSSIER_EXPORT}").to("cuda").eval()
 ```
 
-Ensuite, **même code que pour SAM** (notebook 01 ou 02, `MODELE = "sam"`) : même préparation de l'image
-(plus grand côté → 1024, normalisation ImageNet, bord noir) et même seuil (logit > 0). Il suffit de remplacer
-`SamModel.from_pretrained("facebook/sam-vit-base")` par la ligne ci-dessus.
+After that, use **the same code as for SAM** (notebook 01 or 02, `MODELE = "sam"`): same image preparation
+(longest side → 1024, ImageNet normalisation, black padding) and same threshold (logit > 0). Just replace
+`SamModel.from_pretrained("facebook/sam-vit-base")` with the line above.
 
-## À ne pas faire
+## What not to do
 
-Licence du dataset CC BY-NC-ND : ces poids ont été appris sur les photos. Ils restent dans ce Drive :
-pas de GitHub public, pas de Hugging Face public.
+The dataset licence is CC BY-NC-ND: these weights were learned from the photos. They stay in this Drive:
+no public GitHub, no public Hugging Face.
 ''')
-print("✓ exporté dans", EXPORT)
+print("✓ exported to", EXPORT)
 for f in sorted(EXPORT.iterdir()):
-    print(f"   {f.name:35s} {f.stat().st_size / 1e6:7.1f} Mo")
+    print(f"   {f.name:35s} {f.stat().st_size / 1e6:7.1f} MB")
 
 @torch.no_grad()
 def encoder(img):
@@ -390,7 +389,7 @@ def noter(r, prompt, pred, gt):
         cv2.imwrite(str(dossier / r.masque), pred.cpu().numpy().astype(np.uint8) * 255, [cv2.IMWRITE_PNG_COMPRESSION, 1])
 
 t0 = time.time()
-for photo, g in tqdm(test.groupby("photo"), desc=f"{NOM_MODELE} · photos test"):
+for photo, g in tqdm(test.groupby("photo"), desc=f"{NOM_MODELE} · test photos"):
     gts = [lire_masque(m) for m in g.masque]
     img = lire_photo(photo, gts[0].shape)
     H, W = img.shape[:2]
@@ -431,11 +430,11 @@ for photo, g in tqdm(test.groupby("photo"), desc=f"{NOM_MODELE} · photos test")
 res = pd.DataFrame(lignes)
 res.to_csv(RESULTATS / "sam_ft_par_lesion.csv", index=False)
 shutil.copytree(PRED_LOCAL, DRIVE_PROJET / DOSSIER_PRED, dirs_exist_ok=True)
-print(f"✓ {len(res)} lignes en {(time.time() - t0) / 60:.1f} min → resultats/sam_ft_par_lesion.csv et {DOSSIER_PRED}/")
+print(f"✓ {len(res)} rows in {(time.time() - t0) / 60:.1f} min → resultats/sam_ft_par_lesion.csv and {DOSSIER_PRED}/")
 
 from scipy.stats import wilcoxon
 
-def charger_masque(chemin, taille=None):   # copie conforme du script figé (notebook 00)
+def charger_masque(chemin, taille=None):   # exact copy of the frozen script (notebook 00)
     img = Image.open(chemin).convert("L")
     if taille is not None and img.size != tuple(taille):
         img = img.resize(tuple(taille), Image.NEAREST)
@@ -452,7 +451,7 @@ def iou_fige(vrai, predit):
 ref = pd.read_csv(RESULTATS / "evaluation_par_lesion.csv")
 prompts_png = sorted(p.name for p in (DRIVE_PROJET / DOSSIER_PRED).iterdir() if p.is_dir())
 lignes_ft = []
-for r in tqdm(test.itertuples(index=False), total=len(test), desc="réévaluation (script figé)"):
+for r in tqdm(test.itertuples(index=False), total=len(test), desc="re-evaluation (frozen script)"):
     vrai = charger_masque(chemins_masques[r.masque]); taille = (vrai.shape[1], vrai.shape[0])
     for prompt in prompts_png:
         chemin = DRIVE_PROJET / DOSSIER_PRED / prompt / r.masque
@@ -462,8 +461,8 @@ for r in tqdm(test.itertuples(index=False), total=len(test), desc="réévaluatio
                           "surface_pixels": r.surface_masque, "modele": NOM_MODELE, "prompt": prompt,
                           "dice": dice_fige(vrai, predit), "iou": iou_fige(vrai, predit), "predit_absent": absent})
 ft = pd.DataFrame(lignes_ft)
-assert ft.groupby("prompt").masque.nunique().eq(len(test)).all(), "il manque des lésions"
-print("prédictions absentes :", int(ft.predit_absent.sum()))
+assert ft.groupby("prompt").masque.nunique().eq(len(test)).all(), "some lesions are missing"
+print("missing predictions:", int(ft.predit_absent.sum()))
 tous = pd.concat([ref, ft], ignore_index=True)
 tous.to_csv(RESULTATS / "sam_ft_evaluation_par_lesion.csv", index=False)
 print("✓ resultats/sam_ft_evaluation_par_lesion.csv :", tous.groupby("modele").size().to_dict())
@@ -471,13 +470,13 @@ print("✓ resultats/sam_ft_evaluation_par_lesion.csv :", tous.groupby("modele")
 N_BOOT, CLASSES = 2000, ["Benign", "OPMD", "OCA", "Toutes"]
 ORDRE = ["rectangle", "clics_interactifs_1", "clics_interactifs_3", "clics_interactifs_5",
          "clics_interactifs_10", "clics_fixes_3", "clics_fixes_5"]
-NOMS = {"rectangle": "Rectangle", "clics_interactifs_1": "1 clic", "clics_interactifs_3": "3 clics interactifs",
-        "clics_interactifs_5": "5 clics interactifs", "clics_interactifs_10": "10 clics interactifs",
-        "clics_fixes_3": "3 clics fixes", "clics_fixes_5": "5 clics fixes"}
+NOMS = {"rectangle": "Box", "clics_interactifs_1": "1 click", "clics_interactifs_3": "3 interactive clicks",
+        "clics_interactifs_5": "5 interactive clicks", "clics_interactifs_10": "10 interactive clicks",
+        "clics_fixes_3": "3 fixed clicks", "clics_fixes_5": "5 fixed clicks"}
 MODELES = ["SAM", "MedSAM", NOM_MODELE]
 
 def ic_patient(g, rng):
-    # IC 95 % du Dice moyen par bootstrap sur les PATIENTS (comme le tableau final de Marie).
+    # 95% CI of the mean Dice, bootstrapped over PATIENTS (like Marie's final table).
     par_pat = g.groupby("patient").dice.agg(["sum", "count"])
     s, c = par_pat["sum"].to_numpy(), par_pat["count"].to_numpy()
     tirs = rng.randint(len(s), size=(N_BOOT, len(s)))
@@ -487,7 +486,7 @@ def ic_patient(g, rng):
 rng = np.random.RandomState(42)
 lignes_t = []
 base = tous[(tous.modele == "Baseline") & (tous.prompt == "rectangle")]
-for nom_ligne, g0 in [("Baseline · rectangle rempli", base)] + [
+for nom_ligne, g0 in [("Baseline · filled box", base)] + [
         (f"{m} · {NOMS[p]}", tous[(tous.modele == m) & (tous.prompt == p)]) for p in ORDRE for m in MODELES]:
     ligne = {"Méthode": nom_ligne}
     for c in CLASSES:
@@ -519,17 +518,17 @@ comp = pd.DataFrame(comp)
 tableau.to_csv(RESULTATS / "sam_ft_tableau_final.csv", index=False)
 comp.to_csv(RESULTATS / "sam_ft_comparaison.csv", index=False)
 (RESULTATS / "sam_ft_tableau_final.md").write_text(
-    "Dice moyen [IC 95 %, bootstrap par patient], ensemble test\n\n" + tableau.to_markdown(index=False)
-    + f"\n\n{NOM_MODELE} contre SAM et MedSAM (mêmes lésions, Wilcoxon apparié)\n\n" + comp.to_markdown(index=False))
+    "Mean Dice [95% CI, patient-level bootstrap], test set\n\n" + tableau.to_markdown(index=False)
+    + f"\n\n{NOM_MODELE} vs SAM and MedSAM (same lesions, paired Wilcoxon)\n\n" + comp.to_markdown(index=False))
 display(tableau); display(comp)
 print("✓ resultats/sam_ft_tableau_final.md, sam_ft_tableau_final.csv, sam_ft_comparaison.csv")
 
-# Courbe des clics : % de lésions avec Dice >= 0,8 après n clics interactifs
-# (SAM_FT : 1 à 10 clics ; SAM et MedSAM : les étapes présentes dans l'évaluation figée)
+# Click curve: % of lesions with Dice >= 0.8 after n interactive clicks
+# (SAM_FT: 1 to 10 clicks; SAM and MedSAM: the steps present in the frozen evaluation)
 couleurs = {"SAM": "#2ca02c", "MedSAM": "#9467bd", NOM_MODELE: "#d62728"}
 inter = tous[tous.prompt.str.startswith("clics_interactifs_")].copy()
 inter["n"] = inter.prompt.str.rsplit("_", n=1).str[-1].astype(int)
-ft_tous = res[res.prompt.str.startswith("clics_interactifs_")].copy()       # 1..10 pour le modèle fine-tuné
+ft_tous = res[res.prompt.str.startswith("clics_interactifs_")].copy()       # 1..10 for the fine-tuned model
 ft_tous["n"] = ft_tous.prompt.str.rsplit("_", n=1).str[-1].astype(int)
 
 fig, ax = plt.subplots(figsize=(7, 4.2))
@@ -538,10 +537,10 @@ for m in MODELES:
     ok = g.assign(ok=g.dice >= SEUIL).groupby("n").ok.mean() * 100
     ax.plot(ok.index, ok.values, marker="o", color=couleurs[m], label=m)
     r_ok = 100 * (tous[(tous.modele == m) & (tous.prompt == "rectangle")].dice >= SEUIL).mean()
-    ax.axhline(r_ok, ls="--", color=couleurs[m], alpha=.5, label=f"{m} rectangle ({r_ok:.0f} %)")
-ax.set(xlabel="Nombre de clics", ylabel="% lésions avec Dice ≥ 0,8", xticks=range(1, N_CLICS_MAX + 1),
-       title="SAM, MedSAM et SAM fine-tuné · 505 lésions du test")
+    ax.axhline(r_ok, ls="--", color=couleurs[m], alpha=.5, label=f"{m} box ({r_ok:.0f}%)")
+ax.set(xlabel="Number of clicks", ylabel="% lesions with Dice ≥ 0.8", xticks=range(1, N_CLICS_MAX + 1),
+       title="SAM, MedSAM and fine-tuned SAM · 505 test lesions")
 ax.grid(alpha=.3); ax.legend(fontsize=8)
 plt.tight_layout(); plt.savefig(RESULTATS / "sam_ft_courbe_clics.png", dpi=150); plt.close()
 
-print("\n✓ TERMINÉ")
+print("\n✓ DONE")
