@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Projet A · fine-tuning du décodeur de SAM, version LOCALE (Mac Apple Silicon / CPU / CUDA).
-# Même code que le notebook 04_sam_finetune_decodeur.ipynb, sans Colab.
+# Même code que le notebook 07_sam_finetune_decodeur.ipynb, sans Colab.
 #
 # Usage :  python3 run_finetune.py /chemin/vers/projet_A
 # Le dossier doit contenir :
