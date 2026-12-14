@@ -16,6 +16,8 @@ All results are already computed and stored in the shared Drive folder `projet_A
 4. **Quick check (no GPU, a few minutes)**: `05_incertitude_correlation.ipynb` and `06_analyse_echecs.ipynb` only read the result files in `projet_A/resultats/` and recompute the uncertainty and failure analyses (default CPU runtime is enough). They write their tables and figures back under the same names, so running them needs edit access to the folder.
 5. **Full reproduction (T4 GPU, several hours)**: *Runtime* → *Change runtime type* → **T4 GPU**, then follow the order in [How to run](#how-to-run). Notebooks 02 and 04 take ≈ 20–30 min each, 08 ≈ 45 min–1 h 15, and the evaluation part of 00 ≈ 1 h. These notebooks overwrite the files in `projet_A` with the new run.
 
+Re-running notebooks rewrites files in `projet_A/resultats/`; the submitted numbers stay unchanged in `projet_A/resultats_FINAL_14dec (frozen copy, do not edit)/`.
+
 ---
 
 ## Team
@@ -40,9 +42,11 @@ projet_A/
 ├── predictions_sam/      SAM masks, one sub-folder per prompt
 ├── predictions_medsam/   MedSAM masks, one sub-folder per prompt
 ├── predictions_sam_finetune/  fine-tuned SAM masks, run 1 (notebook 08)
-├── predictions_sam_ft/   fine-tuned SAM masks, run 2 (notebook 07)
-├── modeles/              fine-tuned SAM weights (save_pretrained format)
+├── predictions_sam_ft/   fine-tuned SAM masks, run 2 (created when notebook 07 is run)
+├── modeles/              fine-tuned SAM weights written by notebook 08 (run 1) and by notebook 07 if re-run
+├── modeles_ft_run2_ashton/  fine-tuned SAM weights of run 2 (notebook 07)
 ├── resultats/            scores (csv, json, md) and figures/
+├── resultats_FINAL_14dec (frozen copy, do not edit)/  read-only snapshot of resultats/ at submission; the numbers in the report come from here
 └── notebooks/            Colab copies of the notebooks
 ```
 
@@ -123,7 +127,7 @@ python3 scripts/run_finetune.py /path/to/projet_A
   - **Run 1** (Ali): prompt encoder + decoder, batch 16, AdamW lr 5e-5, best epoch 8 (chosen on val, early stop after epoch 12), notebook `08_sam_finetuning.ipynb` on a Colab T4. These are the numbers quoted in the report.
   - **Run 2** (Ashton): decoder only, batch 8, 800 training photos, best epoch 1 (chosen on val), run locally on Apple MPS with `scripts/run_finetune.py`, same code as notebook `07_sam_finetune_decodeur.ipynb`.
 
-Full tables: `resultats/tableau_final.md`, `resultats/sam_ft_tableau_final.md` and `resultats/sam_finetune_*` on the Drive. Fine-tuned weights are in the Drive (`projet_A/modeles/`), not in this repository.
+Full tables: `resultats/tableau_final.md`, `resultats/sam_ft_tableau_final.md` and `resultats/sam_finetune_*` on the Drive. Fine-tuned weights are in the Drive, not in this repository: run 1 in `projet_A/modeles/`, run 2 in `projet_A/modeles_ft_run2_ashton/`.
 
 ---
 
