@@ -307,8 +307,6 @@ Ensuite, **même code que pour SAM** (notebook 01 ou 02, `MODELE = "sam"`) : mê
 (plus grand côté → 1024, normalisation ImageNet, bord noir) et même seuil (logit > 0). Il suffit de remplacer
 `SamModel.from_pretrained("facebook/sam-vit-base")` par la ligne ci-dessus.
 
-Pour la démo Gradio : même chose, remplacer l'identifiant du modèle SAM par ce dossier.
-
 ## À ne pas faire
 
 Licence du dataset CC BY-NC-ND : ces poids ont été appris sur les photos. Ils restent dans ce Drive :
