@@ -1,4 +1,4 @@
-# Données sous licence CC BY-NC-ND : jamais sur GitHub
+# Data under CC BY-NC-ND licence: never on GitHub
 data/
 donnees/
 masques/
@@ -14,7 +14,7 @@ index_masques.csv
 decoupage_patients.csv
 prompts_*.csv
 
-# Poids des modèles
+# Model weights
 *.pth
 *.pt
 *.bin
@@ -26,5 +26,5 @@ __pycache__/
 .venv*/
 .DS_Store
 
-# Copie locale pour lancer le fine-tuning sur le Mac (données + résultats)
+# Local copy for running the fine-tuning on the Mac (data + results)
 projet_A_local/
