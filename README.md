@@ -6,6 +6,18 @@ Final project for *Deep Learning: Methods and Applications* (Aivancity, PGE4). S
 
 ---
 
+## For the reviewer (Dr. Kar)
+
+All results are already computed and stored in the shared Drive folder `projet_A` (`projet_A/resultats/`), so **nothing has to be re-run to check the numbers**: the tables (`tableau_final.md`, `sam_ft_tableau_final.md`, `evaluation_par_classe.csv`, …) can be opened directly in Drive.
+
+1. **Open the shared folder**: <DRIVE_LINK> (use the Google account the folder was shared with).
+2. **Add it to your Drive** (Colab only sees shared folders through a shortcut): drive.google.com → *Shared with me* → right-click `projet_A` → *Organize* → *Add shortcut* → *My Drive* → *Add*. Put it directly in *My Drive* and keep the name `projet_A`: the notebooks look for `/content/drive/MyDrive/projet_A`.
+3. **Open a notebook in Colab**: colab.research.google.com → *File* → *Open notebook* → *GitHub* tab → paste `https://github.com/SIDIBE21Ali/Deep_learning_final_project` (the repository is private: tick *Include private repos* and authorise Colab on GitHub when asked) → pick the notebook. Run the first cells and accept the Drive access prompt with the same Google account as in step 1.
+4. **Quick check (no GPU, a few minutes)**: `05_incertitude_correlation.ipynb` and `06_analyse_echecs.ipynb` only read the result files in `projet_A/resultats/` and recompute the uncertainty and failure analyses (default CPU runtime is enough). They write their tables and figures back under the same names, so running them needs edit access to the folder.
+5. **Full reproduction (T4 GPU, several hours)**: *Runtime* → *Change runtime type* → **T4 GPU**, then follow the order in [How to run](#how-to-run). Notebooks 02 and 04 take ≈ 20–30 min each, 08 ≈ 45 min–1 h 15, and the evaluation part of 00 ≈ 1 h. These notebooks overwrite the files in `projet_A` with the new run.
+
+---
+
 ## Team
 
 | Member | Main contributions |
